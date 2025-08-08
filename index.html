@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Coordenadas Geográficas 3D</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #f4f7f9;
+            color: #333;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #007bff;
+            margin-bottom: 20px;
+            font-size: 2.5rem;
+            text-align: center;
+        }
+
+        .main-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        .panel {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 550px;
+            box-sizing: border-box;
+        }
+
+        .control-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .visual-panel {
+            text-align: center;
+        }
+
+        #mapa {
+            height: 400px;
+            width: 100%;
+            border-radius: 8px;
+        }
+
+        #simulacion-esfera {
+            background-color: #e0f7fa;
+            border-radius: 50%;
+            border: 1px solid #ccc;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.1);
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        label {
+            font-weight: 600;
+        }
+
+        input[type="number"] {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+
+        #simularBtn {
+            padding: 12px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <h1>Simulador de Coordenadas Geográficas 🌍</h1>
+    
+    <div class="main-container">
+        <div class="panel control-panel">
+            <div class="input-group">
+                <label for="origenLatitud">Latitud Origen:</label>
+                <input type="number" id="origenLatitud" value="34.0522" step="any">
+            </div>
+            
+            <div class="input-group">
+                <label for="origenLongitud">Longitud Origen:</label>
+                <input type="number" id="origenLongitud" value="-118.2437" step="any">
+            </div>
+
+            <div class="input-group">
+                <label for="destinoLatitud">Latitud Destino:</label>
+                <input type="number" id="destinoLatitud" placeholder="Ej: 40.7128" step="any">
+            </div>
+            
+            <div class="input-group">
+                <label for="destinoLongitud">Longitud Destino:</label>
+                <input type="number" id="destinoLongitud" placeholder="Ej: -74.0060" step="any">
+            </div>
+            
+            <button id="simularBtn">Simular</button>
+            <div id="mapa"></div>
+        </div>
+
+        <div class="panel visual-panel">
+            <h2>Vista Esférica</h2>
+            <svg id="simulacion-esfera" width="400" height="400"></svg>
+        </div>
+    </div>
+    
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // 1. Elementos del DOM para la vista 2D (Leaflet)
+            const origenLatInput = document.getElementById('origenLatitud');
+            const origenLonInput = document.getElementById('origenLongitud');
+            const destinoLatInput = document.getElementById('destinoLatitud');
+            const destinoLonInput = document.getElementById('destinoLongitud');
+            const simularBtn = document.getElementById('simularBtn');
+            const svgSimulacion = document.getElementById('simulacion-esfera');
+            
+            // Configuración inicial del mapa de Leaflet
+            const mapa = L.map('mapa').setView([0, 0], 2);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(mapa);
+            
+            let marcadorOrigen = null;
+            let marcadorDestino = null;
+            let lineaMapa = null;
+
+            // 2. Funciones para la simulación 3D
+            const dibujarEsfera = () => {
+                svgSimulacion.innerHTML = ''; 
+
+                const centroX = 200;
+                const centroY = 200;
+                const radio = 150;
+
+                const circuloTierra = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circuloTierra.setAttribute('cx', centroX);
+                circuloTierra.setAttribute('cy', centroY);
+                circuloTierra.setAttribute('r', radio);
+                circuloTierra.setAttribute('fill', '#90CAF9');
+                svgSimulacion.appendChild(circuloTierra);
+                
+                return { centroX, centroY, radio };
+            };
+
+            const dibujarPuntoYCurva = (origen, destino, esfera) => {
+                const { centroX, centroY, radio } = esfera;
+
+                const geoToSvg = (lat, lon) => {
+                    const x = centroX + radio * Math.cos(lat * Math.PI / 180) * Math.sin(lon * Math.PI / 180);
+                    const y = centroY - radio * Math.sin(lat * Math.PI / 180);
+                    return { x, y };
+                };
+
+                const puntoOrigen = geoToSvg(origen.lat, origen.lon);
+                const puntoDestino = geoToSvg(destino.lat, destino.lon);
+
+                const circuloOrigen = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circuloOrigen.setAttribute('cx', puntoOrigen.x);
+                circuloOrigen.setAttribute('cy', puntoOrigen.y);
+                circuloOrigen.setAttribute('r', 5);
+                circuloOrigen.setAttribute('fill', 'red');
+                svgSimulacion.appendChild(circuloOrigen);
+
+                const circuloDestino = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circuloDestino.setAttribute('cx', puntoDestino.x);
+                circuloDestino.setAttribute('cy', puntoDestino.y);
+                circuloDestino.setAttribute('r', 5);
+                circuloDestino.setAttribute('fill', 'blue');
+                svgSimulacion.appendChild(circuloDestino);
+                
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                const d = `M${puntoOrigen.x},${puntoOrigen.y} Q${centroX},${centroY} ${puntoDestino.x},${puntoDestino.y}`;
+                path.setAttribute('d', d);
+                path.setAttribute('stroke', '#007bff');
+                path.setAttribute('stroke-width', '2');
+                path.setAttribute('fill', 'none');
+                svgSimulacion.appendChild(path);
+            };
+
+            // 3. Manejador del botón "Simular"
+            simularBtn.addEventListener('click', () => {
+                const origen = {
+                    lat: parseFloat(origenLatInput.value),
+                    lon: parseFloat(origenLonInput.value)
+                };
+                const destino = {
+                    lat: parseFloat(destinoLatInput.value),
+                    lon: parseFloat(destinoLonInput.value)
+                };
+
+                if (isNaN(origen.lat) || isNaN(origen.lon) || isNaN(destino.lat) || isNaN(destino.lon)) {
+                    alert('Por favor, ingrese valores válidos para ambos puntos.');
+                    return;
+                }
+
+                if (marcadorOrigen) mapa.removeLayer(marcadorOrigen);
+                if (marcadorDestino) mapa.removeLayer(marcadorDestino);
+                if (lineaMapa) mapa.removeLayer(lineaMapa);
+
+                marcadorOrigen = L.marker([origen.lat, origen.lon]).addTo(mapa).bindPopup("Punto de Origen").openPopup();
+                marcadorDestino = L.marker([destino.lat, destino.lon]).addTo(mapa).bindPopup("Punto de Destino");
+                lineaMapa = L.polyline([[origen.lat, origen.lon], [destino.lat, destino.lon]], {color: 'red'}).addTo(mapa);
+                mapa.fitBounds(L.latLngBounds([origen.lat, origen.lon], [destino.lat, destino.lon]));
+
+                const esfera = dibujarEsfera();
+                dibujarPuntoYCurva(origen, destino, esfera);
+            });
+        });
+    </script>
+</body>
+</html>
